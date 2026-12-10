@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="My GIWA Launchpad — full working token launchpad built with the Ammora SDK on GIWA Sepolia testnet. Connect wallet, create a Config, launch tokens, trade the bonding curve, watch graduation. Every transaction is previewed before signing." />
+    <title>My GIWA Launchpad — Ammora SDK on GIWA Sepolia</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="hero">
+      <h1>My GIWA Launchpad</h1>
+      <p class="tagline">Token launchpad on Ammora SDK &middot; GIWA Sepolia Testnet (chain 91342) &middot; Preferred owner fee 1.5%</p>
+      <p class="readonly-banner">Working launchpad &mdash; connect your wallet to create Configs, launch tokens and trade the bonding curve. <strong>Every transaction is shown as a preview first</strong> (to, calldata, value, fees, gas estimate) and is only sent after you click Confirm in this page <em>and</em> approve it in your wallet. Nothing is ever sent automatically. Testnet only &mdash; no real funds.</p>
+      <p class="warn-banner"><strong>Graduation readiness notice (Ammora docs):</strong> do NOT use Config #6 (registry <code>0x6d04…0aF9</code>, hash <code>0x6048…e667</code>) for new launches &mdash; that policy can sell all base inventory and fail migration. This app refuses Config #6 and warns on any template whose <code>migrationBaseThreshold</code> is not 0.</p>
+    </header>
+
+    <main>
+      <section id="wallet" class="panel">
+        <h2>0 &mdash; Wallet</h2>
+        <p class="hint">Connect an injected wallet (e.g. MetaMask). The app only reads your address until you confirm a transaction. Make sure the wallet is on <strong>GIWA Sepolia (91342)</strong> and funded with testnet ETH from <a href="https://faucet.giwa.io" target="_blank" rel="noopener">faucet.giwa.io</a> (gas only &mdash; a few 0.001 ETH is plenty).</p>
+        <div class="row">
+          <button id="connect-btn" type="button">Connect wallet</button>
+          <button id="switch-chain-btn" type="button" disabled>Switch to GIWA Sepolia</button>
+          <span id="wallet-status" class="status">Not connected.</span>
+        </div>
+        <div id="wallet-info" class="kv"></div>
+      </section>
+
+      <section id="deployment" class="panel">
+        <h2>1 &mdash; Live deployment &mdash; Ammora SDK catalog</h2>
+        <p class="hint">Data below comes straight from <code>giwaSepoliaAutoRouteDeployment</code> exported by the SDK (no RPC needed for this part). These are the official pinned deployment addresses.</p>
+        <div id="deployment-data" class="kv loading">Loading SDK deployment catalog&hellip;</div>
+        <div class="row">
+          <button id="verify-btn" type="button">Verify bindings on-chain</button>
+          <span id="verify-status" class="status"></span>
+        </div>
+        <div id="verify-result" class="kv"></div>
+      </section>
+
+      <section id="launches" class="panel">
+        <h2>2 &mdash; Live launches on GIWA Sepolia</h2>
+        <p class="hint">Recent <code>LaunchCreated</code> events emitted by the Ammora launch factory (read-only <code>eth_getLogs</code> on the public RPC, last 20,000 blocks). Pick one to load its curve into Trade / Graduation. Each launch also shows the Config ID it was created with.</p>
+        <div class="row">
+          <button id="refresh-launches-btn" type="button">Refresh launches</button>
+          <span id="launches-status" class="status"></span>
+        </div>
+        <div id="launches-list" class="launches loading">Loading launches&hellip;</div>
+      </section>
+
+      <section id="config" class="panel">
+        <h2>3 &mdash; Config &mdash; use an existing one or create your own</h2>
+        <p class="hint">A Config fixes the curve economics, fees and recipients for every token launched on it. &ldquo;Approved&rdquo; here means an ID/hash chosen by <em>your own</em> launchpad policy &mdash; it is not an Ammora-reviewed allowlist. Creating your own Config needs no per-team Ammora approval; the direct caller must equal the Config owner (your connected wallet).</p>
+
+        <h3>3-A &mdash; Use an existing Config</h3>
+        <div class="row">
+          <label>Config ID
+            <input id="use-config-id" type="number" min="1" placeholder="e.g. 10" />
+          </label>
+          <button id="read-config-btn" type="button">Read config on-chain</button>
+          <span id="use-config-status" class="status"></span>
+        </div>
+        <div id="use-config-result" class="kv"></div>
+        <div class="row">
+          <button id="select-config-btn" type="button" disabled>Use this Config for launches</button>
+          <span id="selected-config-status" class="status"></span>
+        </div>
+
+        <h3>3-B &mdash; Create your own Config</h3>
+        <p class="hint">Derived from a template Config you choose: the app reads the template&rsquo;s full economics on-chain, keeps them, and overrides only the four recipients and the fee preset. Never pick template #6 (quarantined &mdash; the app refuses it).</p>
+        <div class="row">
+          <label>Template Config ID
+            <input id="template-config-id" type="number" min="1" placeholder="e.g. 10" />
+          </label>
+          <button id="read-template-btn" type="button">Read template</button>
+          <span id="template-status" class="status"></span>
+        </div>
+        <div id="template-result" class="kv"></div>
+        <label>Config owner (creates &amp; administers the Config)
+          <input id="cfg-owner" type="text" placeholder="0x... defaults to your connected wallet" />
+        </label>
+        <label>Partner recipient (trading-fee recipient before graduation)
+          <input id="cfg-partner" type="text" placeholder="0x... defaults to your connected wallet" />
+        </label>
+        <label>Liquidity partner (LP recipient after graduation)
+          <input id="cfg-lp" type="text" placeholder="0x... defaults to your connected wallet" />
+        </label>
+        <label>Leftover receiver
+          <input id="cfg-leftover" type="text" placeholder="0x... defaults to your connected wallet" />
+        </label>
+        <label>Owner fee preset (cliff fee, charged on curve trades)
+          <span class="fee-presets">
+            <button id="fee-100" type="button">1%</button>
+            <button id="fee-150" type="button" class="active">1.5% (preferred)</button>
+            <button id="fee-200" type="button">2%</button>
+            <button id="fee-custom-btn" type="button">Custom</button>
+          </span>
+        </label>
+        <div class="row">
+          <label>Custom fee (bps, 1 bp = 0.01%)
+            <input id="fee-custom" type="number" value="150" min="0" max="10000" />
+          </label>
+          <label>Creator share of non-protocol fees (bps)
+            <input id="creator-share" type="number" value="" min="0" max="10000" placeholder="defaults to template value" />
+          </label>
+        </div>
+        <div class="row">
+          <button id="plan-config-btn" type="button" disabled>Build Config plan (preview)</button>
+          <span id="plan-config-status" class="status"></span>
+        </div>
+        <div id="plan-config-result"></div>
+      </section>
+
+      <section id="launchpad" class="panel">
+        <h2>4 &mdash; Launch a token</h2>
+        <p class="hint">Creates the token + its bonding curve in one transaction to the launch factory (<code>buildCreateAmmoraV4Launch</code>). The pool creation fee comes from the selected Config and is shown in the preview as the transaction value.</p>
+        <div class="row">
+          <label>Token name
+            <input id="launch-name" type="text" placeholder="e.g. My GIWA Token" />
+          </label>
+          <label>Token symbol
+            <input id="launch-symbol" type="text" placeholder="e.g. MGT" />
+          </label>
+        </div>
+        <label>Metadata URI
+          <input id="launch-metadata" type="text" placeholder="https://... or ipfs://... (token metadata JSON)" />
+        </label>
+        <div class="row">
+          <label>Config ID
+            <input id="launch-config" type="number" min="1" placeholder="from step 3" />
+          </label>
+          <label>Token decimals
+            <input id="launch-decimals" type="number" value="18" min="0" max="18" />
+          </label>
+        </div>
+        <div class="row">
+          <button id="predict-btn" type="button">Predict token &amp; curve</button>
+          <button id="plan-launch-btn" type="button">Build launch plan (preview)</button>
+          <span id="launch-status" class="status"></span>
+        </div>
+        <div id="predict-result" class="kv"></div>
+        <div id="plan-launch-result"></div>
+        <div id="my-launches" class="kv"></div>
+      </section>
+
+      <section id="trade" class="panel">
+        <h2>5 &mdash; Trade the bonding curve (buy / sell)</h2>
+        <p class="hint">Live quote from the curve contract with the SDK (<code>AmmoraV4LaunchCurveClient.quoteExactInput</code>), then a full transaction plan (<code>planSwapExactInput</code>) with minimum-out, fee and any ERC-20 approval needed. Selling needs an exact-amount approval first &mdash; never unlimited.</p>
+        <label>Launch curve address
+          <input id="trade-curve" type="text" placeholder="0x... (pick a launch above, or paste a curve address)" />
+        </label>
+        <div class="row">
+          <label>Direction
+            <select id="trade-direction">
+              <option value="buy">Buy &mdash; pay ETH, receive token</option>
+              <option value="sell">Sell &mdash; pay token, receive ETH</option>
+            </select>
+          </label>
+          <label>Amount in
+            <input id="trade-amount" type="text" value="0.01" inputmode="decimal" />
+          </label>
+          <label>Slippage (bps)
+            <input id="trade-slippage" type="number" value="100" min="1" max="5000" />
+          </label>
+        </div>
+        <div class="row">
+          <button id="quote-btn" type="button">Get Quote</button>
+          <button id="plan-trade-btn" type="button" disabled>Build trade plan (preview)</button>
+          <span id="trade-status" class="status"></span>
+        </div>
+        <div id="quote-result" class="kv"></div>
+        <div id="plan-trade-result"></div>
+      </section>
+
+      <section id="graduation" class="panel">
+        <h2>6 &mdash; Graduation view</h2>
+        <p class="hint">Reads the curve state and migration progress (<code>getState</code> + <code>getMigrationProgressAtBlock</code>). When the curve is ready, the migration plan (<code>planMigrate</code>) is a separate permissionless transaction &mdash; shown as a preview first, like everything else here.</p>
+        <label>Launch curve address
+          <input id="grad-curve" type="text" placeholder="0x... (same as Trade, or paste a curve address)" />
+        </label>
+        <div class="row">
+          <button id="grad-btn" type="button">Check graduation</button>
+          <button id="plan-migrate-btn" type="button" disabled>Build migration plan (preview)</button>
+          <span id="grad-status" class="status"></span>
+        </div>
+        <div id="grad-result" class="kv"></div>
+        <div id="plan-migrate-result"></div>
+      </section>
+
+      <section id="walkthrough" class="panel">
+        <h2>Testnet walkthrough</h2>
+        <ol class="walk">
+          <li><strong>Get testnet ETH:</strong> open <a href="https://faucet.giwa.io" target="_blank" rel="noopener">faucet.giwa.io</a>, connect your wallet, claim (0.005 ETH / 24h). Nodit faucet <a href="https://faucet.lambda256.io/giwa-sepolia" target="_blank" rel="noopener">faucet.lambda256.io/giwa-sepolia</a> gives 0.01 ETH / 24h. Gas on GIWA Sepolia is ~0.001 gwei &mdash; a few 0.001 ETH covers many transactions.</li>
+          <li><strong>Connect:</strong> section 0 &rarr; Connect wallet &rarr; switch to GIWA Sepolia (91342).</li>
+          <li><strong>Config:</strong> section 3 &mdash; either read an existing Config (never #6) or create your own from a template Config. The fee preset defaults to 1.5%; if the simulation rejects it, try 1% or 2%.</li>
+          <li><strong>Launch:</strong> section 4 &mdash; name, symbol, metadata URI, Config ID &rarr; predict the token/curve, then build the plan, review the preview (to, value = pool creation fee, calldata), confirm in your wallet.</li>
+          <li><strong>Trade:</strong> section 5 &mdash; pick the curve, quote, build the plan, review (min-out, fee, approval if selling), confirm. Buys pay native ETH; sells need an exact-amount ERC-20 approval first.</li>
+          <li><strong>Graduate:</strong> section 6 &mdash; watch the progress bar. When ready, build the migration plan and confirm it. After migration the token trades on the ARL pool.</li>
+          <li><strong>Verify everything</strong> on the explorer: <a href="https://sepolia-explorer.giwa.io" target="_blank" rel="noopener">sepolia-explorer.giwa.io</a>.</li>
+        </ol>
+        <p class="hint">Local setup: <code>npm install</code> (SDK <code>@ammora-protocol/sdk</code> 0.3.9 + <code>viem</code>), <code>npm run dev</code> for local dev, <code>npm run build</code> to produce <code>dist/</code>. Node 22/24. No secrets, no private keys, no <code>.env</code> needed &mdash; the frontend signs only through the connected wallet.</p>
+      </section>
+    </main>
+
+    <footer>
+      <p>Built with <code>@ammora-protocol/sdk</code> 0.3.9 &middot; GIWA Sepolia 91342 &middot; Testnet only &mdash; no real funds. Project: My GIWA Launchpad, preferred owner fee 1.5%.</p>
+      <p>Contracts: launch factory, config registry, routers and pools shown above come from the SDK deployment catalog (<code>giwaSepoliaAutoRouteDeployment</code>, slot v4-auto-route-20260917). RPC: <code>https://sepolia-rpc.giwa.io</code> (fallback: Pocket GIWA Sepolia). Explorer: <code>https://sepolia-explorer.giwa.io</code>.</p>
+      <p>Source: <a href="https://github.com/inescz-cyber/giwa-launchpad">github.com/inescz-cyber/giwa-launchpad</a> &middot; Docs: <a href="https://docs.ammora.org/#launchpad-builder">docs.ammora.org/#launchpad-builder</a></p>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
